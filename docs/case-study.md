@@ -42,7 +42,7 @@ Reading pace needed more care. The plain average, first to last dated book, give
 
 ### Recommendations: app database to warehouse
 
-Visitors send a book through a form on the site. The page writes straight to a Supabase Postgres table with the public key; row-level security makes the table insert-only. The weekly extract reads it with the service key, keeps only books that resolve to a real Open Library work, and uses Open Library's title, author and cover instead of what the visitor typed. Names or notes containing a link are dropped. dbt then folds repeat recommendations into one row per book. This is the operational-database-to-warehouse pattern at small scale.
+Visitors send a book through a form on the site. The page writes straight to a Supabase Postgres table with the public key; row-level security makes the table insert-only. The shelf reads a small public view of it on every visit, so a new book shows at once, and falls back to the last build if Supabase is down. The weekly extract reads it with the service key, keeps only books that resolve to a real Open Library work, and uses Open Library's title, author and cover instead of what the visitor typed. Names or notes containing a link are dropped. dbt then folds repeat recommendations into one row per book. This is the operational-database-to-warehouse pattern at small scale.
 
 ### Data quality
 
@@ -63,7 +63,7 @@ Visitors send a book through a form on the site. The page writes straight to a S
 | Pace measured inside reading spells | The lifetime average made long breaks look like slow reading | The 180-day break is a judgement call, kept in one variable |
 | Supabase for recommendations | Shows the app-to-warehouse pattern; visitors need no account | One more service, and free projects pause after a week idle |
 | No manual approval, Open Library verification instead | Spam can only add a real book; repeats fold into one | A rude name or note shows until I delete the row |
-| Static site with build-time data | Nothing to run or attack, cheap to host | Data is up to a week old between pushes |
+| Static site with build-time data | Nothing to run or attack, cheap to host | Data is up to a week old between pushes, except recommendations, which the page reads live |
 
 ## Results
 

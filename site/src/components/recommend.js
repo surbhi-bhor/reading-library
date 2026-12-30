@@ -1,8 +1,9 @@
 // "Recommend a book": a visitor searches Open Library, picks a book, adds an
 // optional name and note, and it goes into the Supabase table
 // (supabase/recommendations.sql) with the public anon key. The table only
-// accepts inserts. The weekly build checks the book against Open Library and
-// puts it on the "Recommended to me" shelf with the name and note; no approval step.
+// accepts inserts. The shelf reads the live_recommendations view on every visit, so
+// a book shows at once with the name and note; no approval step. The weekly build
+// keeps its own copy, which the shelf falls back to when Supabase is down.
 
 const OL_KEY = /^\/works\/OL\d+W$/;
 const clean = (v, n) => (String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n) || null);
@@ -37,6 +38,50 @@ export function asShelfBook(r) {
     cover_url: r.cover_url, cover_hd_url: r.cover_hd_url, url: r.url, recommended_on: r.recommended_on,
     recommended_by: r.recommended_by, summary: r.note, shelf_status: "want_to_read", finish_dates: []
   };
+}
+
+const api = (config, path) => `${config.url.replace(/\/$/, "")}/rest/v1/${path}`;
+const auth = (config) => ({apikey: config.anon_key, Authorization: `Bearer ${config.anon_key}`});
+
+async function getJson(url, options) {
+  const r = await fetch(url, {...options, signal: AbortSignal.timeout(10000)});
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json();
+}
+
+// The recommendations as they are now. `built` is the weekly build's copy: its books are
+// reused, and newer ones get their title, author and cover from Open Library. If Supabase
+// does not answer, the built copy stands.
+export async function liveRecommendations(config, built) {
+  if (!config?.url || !config?.anon_key) return built;
+  let live;
+  try {
+    live = await getJson(api(config, "live_recommendations?select=*&order=recommended_on.desc,rec_id"), {headers: auth(config)});
+  } catch { return built; }
+  live = live.filter((r) => OL_KEY.test(r.ol_key ?? ""));
+  const books = new Map(built.map((b) => [b.url, b]));
+  const urlOf = (r) => `https://openlibrary.org${r.ol_key}`;
+  // shortcut: looks up at most 50 new books per visit, raise it if a week ever brings more.
+  const fresh = live.filter((r) => !books.has(urlOf(r))).slice(0, 50);
+  if (fresh.length) {
+    try {
+      const q = `key:(${fresh.map((r) => `"${r.ol_key}"`).join(" OR ")})`;
+      const found = await getJson(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&fields=key,title,author_name,cover_i&limit=50`);
+      for (const p of (found.docs ?? []).map(fromSearchDoc)) {
+        if (!p.title || !p.ol_key) continue;
+        const cover = p.cover_id && `https://covers.openlibrary.org/b/id/${p.cover_id}`;
+        books.set(urlOf(p), {
+          title: p.title, author: p.author, url: urlOf(p),
+          // The same addresses as publish.pub_recommendations.
+          cover_url: cover && `${cover}-M.jpg`,
+          cover_hd_url: cover && `https://wsrv.nl/?w=800&q=85&we&output=webp&url=${encodeURIComponent(`${cover}-L.jpg`)}`
+        });
+      }
+    } catch { /* Open Library is down: the new books wait for the next visit. */ }
+  }
+  return live.filter((r) => books.has(urlOf(r))).map((r) => ({
+    ...books.get(urlOf(r)), rec_id: r.rec_id, recommended_by: r.recommended_by, note: r.note, recommended_on: r.recommended_on
+  }));
 }
 
 function el(tag, attrs = {}, ...children) {
@@ -104,13 +149,14 @@ export function RecommendButton(config) {
     send.disabled = true;
     status.textContent = "Sending…";
     try {
-      const r = await fetch(`${config.url.replace(/\/$/, "")}/rest/v1/recommendations`, {
+      const r = await fetch(api(config, "recommendations"), {
         method: "POST",
-        headers: {"Content-Type": "application/json", apikey: config.anon_key, Authorization: `Bearer ${config.anon_key}`, Prefer: "return=minimal"},
+        headers: {"Content-Type": "application/json", ...auth(config), Prefer: "return=minimal"},
         body: JSON.stringify(row)
       });
       if (!r.ok) throw new Error(String(r.status));
-      status.textContent = `Thank you. ${row.title} joins the shelf after Friday’s update.`;
+      status.textContent = `Thank you. ${row.title} is on its way to the shelf.`;
+      dispatchEvent(new Event("recommendation-sent"));
       pick = null;
       form.reset();
       chosen.hidden = true;
