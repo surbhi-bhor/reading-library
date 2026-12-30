@@ -1393,7 +1393,7 @@ body::after {
 .stat-grid { margin-bottom: var(--space-xl); }
 .stat-card.is-wide { grid-column: 1 / -1; }
 .stat-kicker { margin: 0 0 var(--space-2xs); color: var(--honey); font-size: var(--text-xs); font-weight: 600; }
-.chart h3.stat-finding { font-size: var(--text-xl); font-weight: 500; line-height: 1.2; }
+.chart h2.stat-finding { font-size: var(--text-xl); letter-spacing: normal; font-weight: 500; line-height: 1.2; }
 .pace-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); margin: var(--space-md) 0 0; }
 .pace-trio div { display: flex; flex-direction: column; gap: var(--space-2xs); padding-top: var(--space-sm); border-top: 1px solid var(--line); }
 .pace-trio dd { order: -1; margin: 0; color: var(--cream); font-family: var(--font-display); font-size: clamp(1.8rem, 3vw, 2.4rem); font-weight: 500; line-height: 1; }

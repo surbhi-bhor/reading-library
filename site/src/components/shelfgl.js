@@ -232,6 +232,7 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
   const stage = document.createElement("div");
   stage.className = "gl-stage";
   stage.tabIndex = 0;
+  stage.setAttribute("role", "group");
   stage.setAttribute("aria-label", "Bookshelf. Arrow keys move along it; Enter takes the book out, Enter again opens it.");
   const panel = document.createElement("div");
   panel.className = "arc-panel";

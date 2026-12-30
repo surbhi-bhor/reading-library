@@ -57,7 +57,7 @@ Visitors send a book through a form on the site. The page writes straight to a S
 | Decision | Why | Trade-off |
 |---|---|---|
 | DuckDB + dbt, no hosted warehouse | Free, a single file, runs inside CI | Not a big-data stack; the data is small |
-| Raw extracts kept out of the repo, last good one in the Actions cache | No personal or visitor data in git history; a failed API call still cannot wipe the site | Pull requests cannot build with data, so they run lint, unit tests and `dbt parse` only |
+| Raw extracts kept out of the repo, last good one in the Actions cache | No visitor data in git history (a few early commits hold my own book list); a failed API call still cannot wipe the site | Pull requests cannot build with data, so they run lint, unit tests and `dbt parse` only |
 | Articles in the same star schema as books | One fact table for everything read | Articles have no pages or rating, so several metrics stay books only |
 | Articles kept out of time-based charts | They are dated by save day; a week of saving would look like a record month | Article counts get their own tile and chart |
 | Pace measured inside reading spells | The lifetime average made long breaks look like slow reading | The 180-day break is a judgement call, kept in one variable |

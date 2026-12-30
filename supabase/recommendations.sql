@@ -34,6 +34,27 @@ create policy "visitors can recommend" on public.recommendations
 grant insert on public.recommendations to anon;
 revoke select, update, delete on public.recommendations from anon;
 
+-- Spam limit: at most 20 new recommendations an hour, from everyone together.
+-- Past that the form asks the visitor to try again later. It runs with its
+-- owner's rights because visitors cannot read the table to count rows. The lock
+-- makes inserts queue, so many sent at once cannot slip past the count.
+create or replace function public.limit_recommendations() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+    perform pg_catalog.pg_advisory_xact_lock(20261230);
+    new.created_at := pg_catalog.now(); -- a visitor cannot backdate a row to dodge the count
+    if (select count(*) from public.recommendations
+        where created_at > pg_catalog.now() - interval '1 hour') >= 20 then
+        raise exception 'Too many recommendations, try again later';
+    end if;
+    return new;
+end $$;
+revoke all on function public.limit_recommendations() from public, anon, authenticated;
+
+drop trigger if exists limit_recommendations on public.recommendations;
+create trigger limit_recommendations before insert on public.recommendations
+    for each row execute function public.limit_recommendations();
+
 -- What the shelf shows between weekly builds: one row per book, folded the same
 -- way as dbt's pub_recommendations, with the link rule of extract/recommendations.py.
 -- The visitor's own title, author and cover are left out: the site takes those

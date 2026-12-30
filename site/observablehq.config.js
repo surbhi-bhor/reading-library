@@ -14,6 +14,8 @@ export default {
   ],
   // Framework 1.13 has no lang option, so set it before anything reads the page.
   head: `<script>document.documentElement.lang = "en";
+// Framework's viewport tag forbids pinch-to-zoom; allow it.
+document.querySelector('meta[name="viewport"]').content = "width=device-width, initial-scale=1";
 // Vercel Web Analytics (no cookies). Added at load time because the script only
 // exists on Vercel's servers, so the build cannot bundle it; skipped locally.
 // Opening the site once with ?notrack stops counting this browser's visits

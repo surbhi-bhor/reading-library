@@ -17,17 +17,26 @@ const ink = "var(--color-ivory-dim)";
 const gold = "var(--antique-gold)"; // rust: books
 const burgundy = "var(--burgundy-chart)"; // articles, the second colour
 // Redrawn at the card's real width, so tick labels stay readable on a phone.
-const chart = (options) => resize((width) => Plot.plot({
+// Screen readers get one label per chart; its numbers are in the table under it.
+const chart = (options) => resize((width) => asImage(Plot.plot({
   width, marginLeft: 0, marginBottom: 36, height: 240,
   style: {background: "transparent", color: ink, fontFamily: "var(--font-body)", fontSize: "13px", overflow: "visible"},
   ...(typeof options === "function" ? options(width) : options)
-}));
+})));
+// The chart is the last svg: a legend's swatches come before it.
+function asImage(plot) {
+  const svg = plot.matches("svg") ? plot : [...plot.querySelectorAll(":scope > svg")].at(-1);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Chart. Its numbers are in the table below.");
+  svg.querySelectorAll("g[aria-label]").forEach((g) => g.removeAttribute("aria-label")); // Plot's own names, like "bar"
+  return plot;
+}
 // A stat card: what it measures, the finding in one sentence, the chart, and its numbers.
 function card(kicker, finding, note, body, rows, columns, {wide = false} = {}) {
   const table = rows && html`<details><summary>Show the numbers</summary><table class="data-table"><thead><tr>${columns.map(([, h]) => html`<th scope="col">${h}</th>`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr>${columns.map(([k]) => html`<td>${r[k]}</td>`)}</tr>`)}</tbody></table></details>`;
   return html`<figure class="chart stat-card${wide ? " is-wide" : ""}">
-    <figcaption><p class="stat-kicker">${kicker}</p><h3 class="stat-finding">${finding}</h3>${note ? html`<p>${note}</p>` : ""}</figcaption>
+    <figcaption><p class="stat-kicker">${kicker}</p><h2 class="stat-finding">${finding}</h2>${note ? html`<p>${note}</p>` : ""}</figcaption>
     ${body}${table ?? ""}
   </figure>`;
 }

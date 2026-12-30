@@ -49,7 +49,7 @@ One GitHub Actions workflow ([`weekly.yml`](.github/workflows/weekly.yml)) runs 
 
 Raw extracts are never committed. The last extract that passed all tests is kept in the Actions cache and used as the fallback when Raindrop or Supabase is unavailable. If Hardcover fails or returns nothing, the run stops and the live site keeps the previous run's data.
 
-A second small workflow ([`keepalive.yml`](.github/workflows/keepalive.yml)) reads one row from Supabase every Tuesday, so the free project never reaches its 7-day inactivity pause between weekly runs.
+A second small workflow ([`keepalive.yml`](.github/workflows/keepalive.yml)) reads one row from Supabase every day, to keep the free project from pausing for inactivity.
 
 ## Stack
 
@@ -88,7 +88,7 @@ Each metric is one dbt model, so a number is defined in exactly one place: items
 
 ### Recommendations: app database to warehouse
 
-Visitors search Open Library on the site and send a book, with an optional name and note. The page inserts the row into Supabase with the public anon key; row-level security makes the table insert-only ([`supabase/recommendations.sql`](supabase/recommendations.sql)). The shelf reads a small public view of the table on every visit, so a new book shows at once; if Supabase is down it falls back to the last build. The weekly extract reads the table with the service key and keeps only books that resolve to a real Open Library work, using Open Library's title, author and cover rather than the visitor's text. Names or notes containing a link are dropped. dbt folds repeat recommendations into one row per book. Recommendations stay out of `fact_reading`, since they are books I have not read.
+Visitors search Open Library on the site and send a book, with an optional name and note. The page inserts the row into Supabase with the public anon key; row-level security makes the table insert-only, and a trigger caps it at 20 new rows an hour ([`supabase/recommendations.sql`](supabase/recommendations.sql)). The shelf reads a small public view of the table on every visit, so a new book shows at once; if Supabase is down it falls back to the last build. The weekly extract reads the table with the service key and keeps only books that resolve to a real Open Library work, using Open Library's title, author and cover rather than the visitor's text. Names or notes containing a link are dropped. dbt folds repeat recommendations into one row per book. Recommendations stay out of `fact_reading`, since they are books I have not read.
 
 ## Dashboard
 

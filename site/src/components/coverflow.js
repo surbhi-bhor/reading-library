@@ -37,6 +37,7 @@ export function Coverflow(books, {label = "Books worth reading"} = {}) {
   const stage = document.createElement("div");
   stage.className = "cf-stage";
   stage.tabIndex = 0;
+  stage.setAttribute("role", "group");
   stage.setAttribute("aria-label", `${label}. Left and right arrow keys turn the books; Enter opens the one in front.`);
 
   const live = document.createElement("p");
@@ -61,9 +62,9 @@ export function Coverflow(books, {label = "Books worth reading"} = {}) {
     const st = document.createElement("span");
     st.className = "cf-stars";
     st.textContent = stars(book.rating_10);
+    st.setAttribute("role", "img");
     st.setAttribute("aria-label", `${book.rating_10 / 2} of 5 stars`);
     why.append(st, last ? `  ·  read ${formatDate(last).replace(/^\d+ /, "")}` : "");
-    card.setAttribute("aria-label", `${book.title} by ${book.author}`);
     card.addEventListener("click", () => {
       if (moved) return;
       if (i === active) openBook(books, i, card);
