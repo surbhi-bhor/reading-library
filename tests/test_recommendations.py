@@ -54,6 +54,25 @@ def test_books_checked_before_are_not_looked_up_again():
 
 
 @responses.activate
+def test_a_work_without_a_cover_gets_one_from_its_editions():
+    responses.get(f"{OL}/works/OL1W.json", json={"title": "The Correspondent"})
+    responses.get(f"{OL}/search.json", json={"docs": [{"key": "/works/OL1W", "cover_i": 15777025}]})
+    assert parse_recommendations([rec(1)], [], TS)[0]["cover_id"] == 15777025
+
+
+@responses.activate
+def test_a_saved_book_without_a_cover_is_tried_again_and_stays_if_open_library_is_down():
+    saved = [{"rec_id": "00000000-0000-0000-0000-000000000001", "title": "The Correspondent", "author": "Virginia Evans",
+              "ol_key": "/works/OL1W", "cover_id": None}]
+    search = responses.get(f"{OL}/search.json", status=503)
+    row = parse_recommendations([rec(1)], saved, TS)[0]
+    assert (row["title"], row["cover_id"]) == ("The Correspondent", None)
+    responses.remove(search)
+    responses.get(f"{OL}/search.json", json={"docs": [{"key": "/works/OL1W", "cover_i": 15777025}]})
+    assert parse_recommendations([rec(1)], saved, TS)[0]["cover_id"] == 15777025
+
+
+@responses.activate
 def test_fetch_reads_every_row_with_the_service_key():
     responses.get(f"{URL}/rest/v1/recommendations", json=[rec(1)])
     assert fetch_all(URL, "secret") == [rec(1)]

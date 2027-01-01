@@ -54,8 +54,22 @@ def verify_work(ol_key: str) -> Optional[dict]:
     return {"title": title, "author": _text(author, 200), "cover_id": covers[0] if covers else None} if title else None
 
 
+def edition_cover(ol_key: str) -> Optional[int]:
+    """The cover Open Library's search shows for a work: one of its editions',
+    for works whose own record has none. None if there is none, or no answer."""
+    try:
+        r = requests.get(f"{OL}/search.json", headers=HEADERS, timeout=20,
+                         params={"q": f"key:{ol_key}", "fields": "key,cover_i", "limit": 1})
+        r.raise_for_status()
+        cover = next((d.get("cover_i") for d in r.json().get("docs") or [] if d.get("key") == ol_key), None)
+    except (requests.RequestException, ValueError):
+        return None
+    return cover if isinstance(cover, int) and cover > 0 else None
+
+
 def parse_recommendations(items: list[dict], saved: list[dict], extracted_at: str) -> list[dict]:
-    """`saved` is last night's file: books already checked are not looked up again."""
+    """`saved` is last night's file: books already checked are not looked up again,
+    except for a cover they still lack."""
     checked = {s["rec_id"]: s for s in saved if s.get("ol_key")}
     words = lambda v, n: None if LINK.search(str(v or "")) else _text(v, n)  # noqa: E731
     rows = []
@@ -69,6 +83,8 @@ def parse_recommendations(items: list[dict], saved: list[dict], extracted_at: st
                 else verify_work(ol_key))
         if not book:
             continue  # not a real work (or Open Library is down): try again next run
+        if not book["cover_id"]:
+            book["cover_id"] = edition_cover(ol_key)
         rows.append({
             "rec_id": rec_id,
             **book,
