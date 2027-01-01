@@ -75,7 +75,7 @@
   --cloth-rust: #8f3f1d;
   --cloth-walnut: #4a2e1e;
   --star: var(--honey);
-  /* Chart tooltips: one pale card with dark ink in both themes (not overridden in light mode). */
+  /* Chart tooltips: one pale card with dark ink. */
   --tip-paper: oklch(97% 0.008 110);
   --cabinet: var(--bg-deep);
   --cabinet-board: #3a2414;
@@ -111,95 +111,6 @@
   --spring-soft: linear(0, 0.06 3%, 0.24 7%, 0.53 13%, 0.82 21%, 0.98 29%, 1.05 37%, 1.06 44%, 1.03 55%, 1.005 68%, 0.998 80%, 1);
 }
 
-
-/* ── Light mode ─────────────────────────────────────────────
-   Warm paper with dark green ink; rust and burgundy darkened so text on
-   paper stays readable. Follows the system unless the nav toggle picks one.
-   The 3D shelf keeps its own lit room in both. */
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) { 
-    color-scheme: light;
-    --bg-deep: oklch(93% 0.02 92);
-    --bg: oklch(96.5% 0.014 92);
-    --surface: oklch(92% 0.02 95);
-    --line: oklch(85% 0.025 110);
-    --line-strong: oklch(72% 0.035 140);
-    --cream: oklch(25% 0.045 158);
-    --cream-dim: oklch(36% 0.04 156);
-    --cream-faint: oklch(47% 0.035 152);
-    --honey: oklch(50% 0.15 40);
-    --honey-light: oklch(44% 0.15 38);
-    --antique-gold: oklch(54% 0.16 40);
-    --emerald-ink: oklch(98.5% 0.008 92);
-    --burgundy-strong: oklch(40% 0.13 18);
-    --burgundy-chart: oklch(44% 0.14 16);
-    --canopy-light: oklch(60% 0.08 140 / 0.12);
-    --shade: rgb(60 40 20 / 0.18);
-    --backdrop: oklch(25% 0.04 158 / 0.75);
-    --star: oklch(52% 0.15 42);
-    --cabinet: oklch(90% 0.02 92);
-   }
-}
-:root[data-theme="light"] { 
-    color-scheme: light;
-    --bg-deep: oklch(93% 0.02 92);
-    --bg: oklch(96.5% 0.014 92);
-    --surface: oklch(92% 0.02 95);
-    --line: oklch(85% 0.025 110);
-    --line-strong: oklch(72% 0.035 140);
-    --cream: oklch(25% 0.045 158);
-    --cream-dim: oklch(36% 0.04 156);
-    --cream-faint: oklch(47% 0.035 152);
-    --honey: oklch(50% 0.15 40);
-    --honey-light: oklch(44% 0.15 38);
-    --antique-gold: oklch(54% 0.16 40);
-    --emerald-ink: oklch(98.5% 0.008 92);
-    --burgundy-strong: oklch(40% 0.13 18);
-    --burgundy-chart: oklch(44% 0.14 16);
-    --canopy-light: oklch(60% 0.08 140 / 0.12);
-    --shade: rgb(60 40 20 / 0.18);
-    --backdrop: oklch(25% 0.04 158 / 0.75);
-    --star: oklch(52% 0.15 42);
-   }
-
-/* Things that are dark objects in the room (the tape deck, the book in hand,
-   the lit picks) keep their evening colours in light mode, so their text stays readable. */
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) :is(.deck, dialog.viewer, .coverflow) { 
-    color-scheme: dark;
-    --bg-deep: oklch(15% 0.03 160);
-    --bg: oklch(19.5% 0.036 158);
-    --surface: oklch(24% 0.04 157);
-    --line: oklch(31% 0.04 157);
-    --line-strong: oklch(40% 0.045 156);
-    --cream: oklch(97% 0.008 110);
-    --cream-dim: oklch(84% 0.02 140);
-    --cream-faint: oklch(68% 0.03 150);
-    --honey: oklch(70% 0.14 48);
-    --honey-light: oklch(78% 0.11 55);
-    --antique-gold: oklch(66% 0.15 45);
-    --emerald-ink: #0b1b15;
-    --star: oklch(70% 0.14 48);
-    --shade: rgb(0 0 0 / 0.5);
-   }
-}
-:root[data-theme="light"] :is(.deck, dialog.viewer, .coverflow) { 
-    color-scheme: dark;
-    --bg-deep: oklch(15% 0.03 160);
-    --bg: oklch(19.5% 0.036 158);
-    --surface: oklch(24% 0.04 157);
-    --line: oklch(31% 0.04 157);
-    --line-strong: oklch(40% 0.045 156);
-    --cream: oklch(97% 0.008 110);
-    --cream-dim: oklch(84% 0.02 140);
-    --cream-faint: oklch(68% 0.03 150);
-    --honey: oklch(70% 0.14 48);
-    --honey-light: oklch(78% 0.11 55);
-    --antique-gold: oklch(66% 0.15 45);
-    --emerald-ink: #0b1b15;
-    --star: oklch(70% 0.14 48);
-    --shade: rgb(0 0 0 / 0.5);
-   }
 
 /* ── Base ───────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; }
@@ -1412,11 +1323,6 @@ body::after {
 .stat-card .ed-name { font-size: var(--text-xl); }
 .stat-card .ed-row { padding-block: var(--space-sm); }
 
-/* The light/dark switch in the nav. */
-.theme-toggle { display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-left: var(--space-xs); padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--cream-dim); cursor: pointer; }
-.theme-toggle:hover { color: var(--cream); }
-.theme-toggle:focus-visible { outline: 2px solid var(--honey); outline-offset: 2px; }
-.theme-toggle svg { width: 1.1rem; height: 1.1rem; }
 .site-nav-end { display: flex; align-items: center; }
 
 

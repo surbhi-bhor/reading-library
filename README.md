@@ -94,9 +94,7 @@ Visitors search Open Library on the site and send a book, with an optional name 
 
 The [Stats page](https://reading-room-shelf.vercel.app/stats) reads only the metric layer. Each chart is one metric table, with its numbers in a table under the chart.
 
-| | |
-|---|---|
-| ![The Stats page in dark mode](docs/images/stats-charts-dark.jpg) | ![The Stats page in light mode](docs/images/stats-light.jpg) |
+![The Stats page](docs/images/stats-charts-dark.jpg)
 
 ## Data quality
 

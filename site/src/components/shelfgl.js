@@ -6,7 +6,6 @@ import {hash, shelfSlots, spineLabel, spineStyle, spineHeight} from "./spine.js"
 import {imageColor, inkFor, toCss} from "./color.js";
 import {formatDate, openBook} from "./bookPanel.js";
 import {ArcShelf} from "./shelf3d.js";
-import {isLight, onThemeChange} from "./theme.js";
 import {recommendedBy} from "./recommend.js";
 
 // The shelf as a real lit 3D scene (three.js). Books are solid blocks: the
@@ -184,13 +183,12 @@ function washCanvas() {
 }
 
 // Tongue-and-groove panelling for the wall behind the shelf.
-// Dark green in the evening room; pale painted sage in daylight (light mode).
-function panelCanvas(base = "#1d3b2b") {
+function panelCanvas() {
   const c = document.createElement("canvas");
   c.width = 512;
   c.height = 512;
   const g = c.getContext("2d");
-  g.fillStyle = base;
+  g.fillStyle = "#1d3b2b";
   g.fillRect(0, 0, 512, 512);
   for (let x = 0; x < 512; x += 128) {
     g.fillStyle = "rgba(0,0,0,0.35)";
@@ -360,30 +358,11 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
   back.position.set(length / 2, 2.6, -DEPTH / 2);
   back.receiveShadow = true;
   back.material.color.set(0xffffff);
-  // The room follows the page: an evening library in dark mode, a daylit one in light mode.
-  const panels = {};
-  const panelFor = (light) => {
-    if (!panels[light]) {
-      const t = new THREE.CanvasTexture(panelCanvas(light ? "#c4cfbb" : "#1d3b2b"));
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set((length + 40) / 2.2, 6 / 2.2);
-      panels[light] = t;
-    }
-    return panels[light];
-  };
-  const applyTheme = (redraw = true) => {
-    const light = isLight();
-    back.material.map = panelFor(light);
-    back.material.needsUpdate = true;
-    scene.fog.color.set(light ? 0xe6e2d4 : 0x0c1d16);
-    sky.intensity = light ? 1.6 : 0.8;
-    sky.groundColor.set(light ? 0x8a9a7c : 0x1c4632);
-    renderer.toneMappingExposure = light ? 1.15 : 1.05;
-    if (redraw) kick(); // not on the first call: the render loop is set up further down
-  };
-  applyTheme(false);
-  const stopTheme = onThemeChange(() => applyTheme());
+  const panelling = new THREE.CanvasTexture(panelCanvas());
+  panelling.colorSpace = THREE.SRGBColorSpace;
+  panelling.wrapS = panelling.wrapT = THREE.RepeatWrapping;
+  panelling.repeat.set((length + 40) / 2.2, 6 / 2.2);
+  back.material.map = panelling;
   // The shelf above frames the books from the top of the view.
   const top = new THREE.Mesh(new THREE.BoxGeometry(length + 40, 0.1, DEPTH), plankMat);
   top.position.set(length / 2, 2.2, 0); // low enough that its light strip stays in frame
@@ -711,8 +690,8 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     }
     let moving = Math.abs(target - focus) > 0.0005 || Math.abs(endTarget - endX) > 0.0005;
     if (hand) {
-      // Daylight needs less; a book taken out stands so close to it that its cover would burn white.
-      const glow = handAt.on && out < 0 ? HAND_LIGHT * (isLight() ? 0.35 : 1) : 0;
+      // A book taken out stands so close to it that its cover would burn white.
+      const glow = handAt.on && out < 0 ? HAND_LIGHT : 0;
       hand.intensity = follow(hand.intensity, glow, dt, 0.25);
       hand.position.x = follow(hand.position.x, handAt.x, dt, 0.12);
       hand.position.y = follow(hand.position.y, handAt.y, dt, 0.12);
@@ -823,8 +802,7 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     cancelAnimationFrame(frame);
     sizer.disconnect();
     seen.disconnect();
-    stopTheme();
-    Object.values(panels).forEach((t) => t.dispose());
+    panelling.dispose();
     room?.dispose();
     pmrem?.dispose();
     renderer.dispose();
