@@ -26,11 +26,6 @@ const picks = topPicks(shelf);
 
 // A shared link (#book-123) opens that book straight away.
 openFromHash([...shelf, ...articles, ...builtRecommendations.map(asShelfBook)]);
-
-function surprise() {
-  const pool = [...(picks.length ? picks : mainShelf), ...articles];
-  openBook(pool, Math.floor(Math.random() * pool.length), null);
-}
 ```
 
 ```js
@@ -61,7 +56,6 @@ openFromHash([...shelf, ...articles, ...recommended]);
 ```js
 // Above the shelf: search and genres to narrow it, or let the shop choose.
 const lucky = html`<button type="button" class="surprise">Pick one for me</button>`;
-lucky.onclick = surprise;
 const finderForm = Finder(genres);
 display(html`<div class="above-shelf">${finderForm}<div class="above-shelf-actions">${lucky}${RecommendButton(recommendConfig)}</div></div>`);
 ```
@@ -84,24 +78,53 @@ display(html`<p class="finder-status" aria-live="polite">${
 const shown = mainShelf.filter((d) => matches(d, find));
 const wantShown = wantShelf.filter((d) => matches(d, {query: find.query}));
 const filtered = find.query || find.genre;
+```
+
+```js
 // Real objects at either end of the shelf (Poly Haven, CC0; packed by scripts/pack_glb.py).
 const props = [
   {url: await FileAttachment("models/brass_vase_01.glb").url(), height: 0.8, side: "start"},
   {url: await FileAttachment("models/potted_plant_02.glb").url(), height: 0.95, side: "end"}
 ];
-display(GLShelf(shown, {label: "Books and articles I have read", empty: "Nothing on my shelf matches that.", invalidation, props}));
+// Built once; a search or a genre moves its books rather than building it again.
+const mainCase = GLShelf(mainShelf, {label: "Books and articles I have read", empty: "Nothing on my shelf matches that.", invalidation, props});
+display(mainCase);
+```
+
+```js
+mainCase.show(shown);
+```
+
+```js
+// Pick one for me: a favourite or an article, from what stands on the shelf now.
+lucky.onclick = async () => {
+  const favourites = [...(picks.length ? picks : mainShelf), ...articles];
+  const here = favourites.filter((b) => shown.some((s) => s.item_id === b.item_id));
+  const pool = here.length ? here : shown.length ? shown : favourites;
+  const i = Math.floor(Math.random() * pool.length);
+  if (await mainCase.draw(pool[i].item_id)) openBook(pool, i, null);
+};
 ```
 
 ```js
 // The lower compartments of the same bookcase: books readers sent me (publish.pub_recommendations),
 // then the ones I want to read.
-// A compartment with nothing matching the search folds away. Something is always displayed,
-// because Framework keeps a cell's last output until the cell displays again.
-display(recShown.length ? GLShelf(recShown, {label: "Books readers recommended to me", compartment: "Recommended to me", invalidation}) : html`<span hidden></span>`);
+// A compartment with nothing matching the search folds away.
+const recCase = GLShelf(recommended, {label: "Books readers recommended to me", compartment: "Recommended to me", invalidation});
+display(recCase);
 ```
 
 ```js
-display(wantShown.length ? GLShelf(wantShown, {label: "Books I want to read", compartment: "On my list", invalidation}) : html`<span hidden></span>`);
+recCase.show(recShown);
+```
+
+```js
+const wantCase = GLShelf(wantShelf, {label: "Books I want to read", compartment: "On my list", invalidation});
+display(wantCase);
+```
+
+```js
+wantCase.show(wantShown);
 ```
 
 ```js
@@ -123,5 +146,7 @@ display(Coverflow(picks));
 ```js
 // The tape deck in the corner of every room.
 import {mountCassette} from "./components/cassette.js";
+import {mountCat} from "./components/cat.js";
 mountCassette();
+mountCat();
 ```

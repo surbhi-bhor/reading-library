@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {CLOTHS, spineHeight, spineLabel, spineStyle, spineWidth} from "../src/components/spine.js";
+import {CLOTHS, spineHeight, spineLabel, spineStyle, spineWidth, shelfSlots} from "../src/components/spine.js";
 
 test("spine width follows page count, clamped", () => {
   assert.equal(spineWidth(null), 36);
@@ -43,4 +43,9 @@ test("a book with a cover uses the medium-size image on the spine", () => {
 test("a book whose cover colour is known uses it as cloth", () => {
   const style = spineStyle({item_id: "book:9", cover_url: null, page_count: 300, cover_rgb: [10, 20, 30]});
   assert.equal(style.cloth, "rgb(10 20 30)");
+});
+
+test("books stand side by side with a gap, and an empty shelf has no length", () => {
+  assert.deepEqual(shelfSlots([2, 4], 1), {centres: [1, 5], length: 8});
+  assert.deepEqual(shelfSlots([], 1), {centres: [], length: 0});
 });

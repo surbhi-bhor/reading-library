@@ -36,6 +36,17 @@ export function spineLabel(title, max = 38) {
   return main.length > max ? main.slice(0, max - 1).trimEnd() + "…" : main;
 }
 
+// Books of these widths side by side from x = 0: each one's centre, and the run's length.
+export function shelfSlots(widths, gap) {
+  let length = 0;
+  const centres = widths.map((w) => {
+    const x = length + w / 2;
+    length += w + gap;
+    return x;
+  });
+  return {centres, length};
+}
+
 export function spineStyle(book) {
   return {
     width: spineWidth(book.page_count),

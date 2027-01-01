@@ -5,7 +5,7 @@ title: Stats
 ```js
 import {AuthorList, ledgerFigures, outOfFive} from "./components/catalogue.js";
 import {openBook} from "./components/bookPanel.js";
-import {Figures} from "./components/ticker.js";
+import {Figures, drawOnce} from "./components/ticker.js";
 const metrics = await FileAttachment("data/metrics.json").json();
 const shelf = await FileAttachment("data/shelf.json").json();
 const f = ledgerFigures(metrics);
@@ -18,16 +18,26 @@ const gold = "var(--antique-gold)"; // rust: books
 const burgundy = "var(--burgundy-chart)"; // articles, the second colour
 // Redrawn at the card's real width, so tick labels stay readable on a phone.
 // Screen readers get one label per chart; its numbers are in the table under it.
-const chart = (options) => resize((width) => asImage(Plot.plot({
+// It draws itself in the first time it is scrolled to.
+const chart = (options) => drawOnce(resize((width) => asImage(Plot.plot({
   width, marginLeft: 0, marginBottom: 36, height: 240,
   style: {background: "transparent", color: ink, fontFamily: "var(--font-body)", fontSize: "13px", overflow: "visible"},
   ...(typeof options === "function" ? options(width) : options)
-})));
+}))));
 // The chart is the last svg: a legend's swatches come before it.
 function asImage(plot) {
   const svg = plot.matches("svg") ? plot : [...plot.querySelectorAll(":scope > svg")].at(-1);
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", "Chart. Its numbers are in the table below.");
+  // What style.css grows in: bars from their axis, dots from their centre, then the labels.
+  const y = plot.scale("y");
+  const grows = {bar: y && y.type !== "band" ? "grow-y" : "grow-x", rect: "grow-y", dot: "grow-dot", text: "grow-text"};
+  for (const [name, cls] of Object.entries(grows)) {
+    svg.querySelectorAll(`g[aria-label="${name}"]`).forEach((g) => {
+      g.classList.add(cls);
+      [...g.children].forEach((mark, i) => mark.style.setProperty("--i", i));
+    });
+  }
   svg.querySelectorAll("g[aria-label]").forEach((g) => g.removeAttribute("aria-label")); // Plot's own names, like "bar"
   return plot;
 }
@@ -231,5 +241,7 @@ ${card("The reading calendar", `Busiest month: ${monthLong[busiest.month - 1]} $
 ```js
 // The tape deck in the corner of every room.
 import {mountCassette} from "./components/cassette.js";
+import {mountCat} from "./components/cat.js";
 mountCassette();
+mountCat();
 ```

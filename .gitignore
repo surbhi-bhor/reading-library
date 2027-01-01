@@ -26,3 +26,6 @@ CLAUDE.md
 .claude/
 docs/superpowers/
 .gstack/
+
+# The photo the site's cat is drawn from
+/cat.jpeg

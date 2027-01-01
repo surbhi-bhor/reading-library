@@ -1483,3 +1483,34 @@ main:not(:has(.gl-shelf, .arc-shelf)) :is(.home-section, .coverflow) { visibilit
   .deck summary { width: 2.5rem; height: 1.75rem; }
   .deck-tab { width: 1.8rem; height: 1.15rem; }
 }
+
+/* ════════════════════════════════════════════════════════
+   Small motions
+   ════════════════════════════════════════════════════════ */
+/* From room to room: the page crossfades while the nav bar stays put. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  #observablehq-header { view-transition-name: site-header; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 380ms; }
+}
+
+/* A search that empties the shelf: the boards stay, with a note on the wall. */
+.gl-none { position: absolute; top: 22%; left: 0; right: 0; z-index: 2; margin: 0 auto; padding: 0 var(--space-lg); color: var(--cream-dim); font-family: var(--font-display); font-size: var(--text-xl); text-align: center; pointer-events: none; }
+.gl-shelf[hidden], .gl-shelf [hidden] { display: none; }
+
+/* Charts draw themselves in, once (drawOnce in ticker.js). Paused until scrolled to. */
+@media screen {
+  .draws :is(.grow-x, .grow-y, .grow-dot, .grow-text) > * { animation: 800ms var(--ease-out) calc(min(var(--i), 20) * 40ms) both paused; transform-box: fill-box; }
+  .draws .grow-y > * { animation-name: growY; transform-origin: 50% 100%; }
+  .draws .grow-x > * { animation-name: growX; transform-origin: 0 50%; }
+  .draws .grow-dot > * { animation-name: growDot; transform-origin: 50% 50%; }
+  .draws .grow-text > * { animation-name: fade-in; animation-delay: calc(350ms + min(var(--i), 20) * 40ms); }
+  .draws.is-in :is(.grow-x, .grow-y, .grow-dot, .grow-text) > * { animation-play-state: running; }
+}
+@keyframes growY { from { transform: scaleY(0); } }
+@keyframes growX { from { transform: scaleX(0); } }
+@keyframes growDot { from { transform: scale(0); } }
+
+/* The library cat (cat.js) strolls along the bottom of the window and never takes a click. */
+.cat { position: fixed; left: 0; bottom: env(safe-area-inset-bottom, 0px); z-index: 40; pointer-events: none; }
+@media print { .cat { display: none; } }

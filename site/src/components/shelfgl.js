@@ -2,7 +2,7 @@ import * as THREE from "npm:three";
 import {GLTFLoader} from "npm:three/examples/jsm/loaders/GLTFLoader.js/+esm";
 import {RoomEnvironment} from "npm:three/examples/jsm/environments/RoomEnvironment.js/+esm";
 import {animate} from "npm:motion";
-import {hash, spineLabel, spineStyle, spineHeight} from "./spine.js";
+import {hash, shelfSlots, spineLabel, spineStyle, spineHeight} from "./spine.js";
 import {imageColor, inkFor, toCss} from "./color.js";
 import {formatDate, openBook} from "./bookPanel.js";
 import {ArcShelf} from "./shelf3d.js";
@@ -14,9 +14,22 @@ import {recommendedBy} from "./recommend.js";
 // on the fore-edge. Glide along by dragging, scrolling or with the arrow keys;
 // pointing lifts a book; picking it slides it out and turns its cover to you,
 // and picking it again takes it off the shelf. Without WebGL, the CSS shelf.
+//
+// The returned element has two methods: show(subset) keeps only those of its books
+// standing (the rest slide back into the dark, the others close up), and draw(itemId)
+// runs along to a book and pulls it out, resolving false if the reader takes over.
 
 const GAP = 0.028; // a finger's breadth between books
+const HAND_LIGHT = 7;
 let introPlayed = false;
+
+// Where the shelf is at time t (0 to 1) of a draw: a small lean the other way, then a
+// long run that slows into the book.
+function glideAt(t, from, to, lean) {
+  if (t < 0.18) return from - lean * Math.sin((t / 0.18) * Math.PI / 2);
+  const u = (t - 0.18) / 0.82;
+  return to + (from - lean - to) * (1 - u) ** 3 * (1 + 3 * u); // starts at rest, ends at rest
+}
 const PX = 260; // canvas pixels per world unit, for printed spines
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -149,7 +162,7 @@ function pagesCanvas() {
 // warm and bright at the top, fading to nothing.
 function washCanvas() {
   const c = document.createElement("canvas");
-  c.width = 8;
+  c.width = 256;
   c.height = 256;
   const g = c.getContext("2d");
   const r = g.createLinearGradient(0, 0, 0, 256);
@@ -157,7 +170,16 @@ function washCanvas() {
   r.addColorStop(0.3, "rgba(255,190,125,0.12)");
   r.addColorStop(1, "rgba(255,180,110,0)");
   g.fillStyle = r;
-  g.fillRect(0, 0, 8, 256);
+  g.fillRect(0, 0, 256, 256);
+  // Fades out towards both ends, so the light has no edge on the wall.
+  const ends = g.createLinearGradient(0, 0, 256, 0);
+  ends.addColorStop(0, "rgba(0,0,0,0)");
+  ends.addColorStop(0.25, "#000");
+  ends.addColorStop(0.75, "#000");
+  ends.addColorStop(1, "rgba(0,0,0,0)");
+  g.globalCompositeOperation = "destination-in";
+  g.fillStyle = ends;
+  g.fillRect(0, 0, 256, 256);
   return c;
 }
 
@@ -223,7 +245,13 @@ function woodCanvas() {
 // `compartment` ("Recommended to me") makes this a lower compartment of the same
 // bookcase: a brass plaque with its name and count inside, a shorter stage, no hint.
 export function GLShelf(books, {label = "My books", empty = "Nothing on these shelves matches that.", invalidation, props = [], compartment = null} = {}) {
-  if (books.length === 0 || !hasWebGL()) return ArcShelf(books, {label, empty});
+  if (books.length === 0 || !hasWebGL()) {
+    const plain = document.createElement("div");
+    plain.show = (subset) => { plain.hidden = !!compartment && !subset.length; plain.replaceChildren(ArcShelf(subset, {label, empty})); };
+    plain.draw = async () => true;
+    plain.show(books);
+    return plain;
+  }
 
   const root = document.createElement("section");
   root.className = compartment ? "gl-shelf is-compartment" : "gl-shelf";
@@ -237,7 +265,7 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
   const panel = document.createElement("div");
   panel.className = "arc-panel";
   panel.setAttribute("aria-live", "polite");
-  panel.innerHTML = `<p class="arc-count"><span class="arc-n"></span><span class="arc-rule" aria-hidden="true"></span><span>${String(books.length).padStart(2, "0")}</span></p>
+  panel.innerHTML = `<p class="arc-count"><span class="arc-n"></span><span class="arc-rule" aria-hidden="true"></span><span class="arc-of"></span></p>
     <h2 class="arc-title"></h2><p class="arc-author"></p><p class="arc-status"></p>
     <button type="button" class="arc-open">Take it off the shelf</button>`;
   const hint = document.createElement("p");
@@ -251,18 +279,12 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
   scrub.type = "range";
   scrub.className = "arc-scrub";
   scrub.min = "0";
-  scrub.max = String(books.length - 1);
   scrub.step = "1";
   scrub.id = `glscrub-${Math.random().toString(36).slice(2, 8)}`;
   scrubLabel.htmlFor = scrub.id;
   const ticks = document.createElement("div");
   ticks.className = "arc-ticks";
   ticks.setAttribute("aria-hidden", "true");
-  books.forEach((_, i) => {
-    const t = document.createElement("span");
-    t.style.left = `${books.length === 1 ? 50 : (i / (books.length - 1)) * 100}%`;
-    ticks.append(t);
-  });
   const scrubWrap = document.createElement("div");
   scrubWrap.className = "arc-scrubber";
   scrubWrap.append(scrubLabel, ticks, scrub);
@@ -271,9 +293,13 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     plaque.className = "gl-plaque";
     plaque.innerHTML = `<span></span><small></small>`;
     plaque.querySelector("span").textContent = compartment;
-    plaque.querySelector("small").textContent = String(books.length);
     stage.append(plaque);
   }
+  const none = document.createElement("p");
+  none.className = "gl-none";
+  none.textContent = empty;
+  none.hidden = true;
+  stage.append(none);
   root.append(stage, scrubWrap, panel, ...(compartment ? [] : [hint]));
 
   // ── Scene ──────────────────────────────────────────────────────────
@@ -315,9 +341,8 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     const w = Math.min(0.34, Math.max(0.13, (book.page_count ?? 300) / 1500));
     return {book, h, w, d: h * 0.66};
   });
-  let x = 0;
-  for (const m of metrics) { m.x = x + m.w / 2; x += m.w + GAP; }
-  const length = x;
+  const {centres, length} = shelfSlots(metrics.map((m) => m.w), GAP);
+  metrics.forEach((m, i) => { m.x = centres[i]; });
   const DEPTH = 1.35;
 
   // The shelf: a plank, a back board, bookends.
@@ -373,6 +398,7 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(washCanvas()), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false}));
   wash.position.set(length / 2, 2.15 - 0.7, -DEPTH / 2 + 0.035);
   scene.add(wash);
+  const pools = [];
   for (let lx = 0.6; lx < length + 0.6; lx += 1.6) {
     // Soft light pools on the wall and the shelf below the strip.
     const wallGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.8), glowMat);
@@ -383,7 +409,16 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     const glow = new THREE.PointLight(0xffd2a0, 1.1, 2.8, 1.6);
     glow.position.set(lx, 2.06, 0.6);
     scene.add(wallGlow, plankGlow, glow);
+    pools.push({lx, glow, patches: [wallGlow, plankGlow]});
   }
+
+  // A small warm light in the reader's hand: it follows the mouse along the spines.
+  const hand = phone() || reducedMotion() ? null : new THREE.PointLight(0xffc98a, 0, 2.4, 1.4);
+  if (hand) scene.add(hand);
+
+  // Whatever stands at the right-hand end moves in when the row gets shorter.
+  const atEnd = [];
+  const placeAtEnd = (obj) => atEnd.push({obj, offset: obj.position.x - length});
 
   // Props stand just outside the bookends: {url, height, side: "start" | "end"}.
   // Metal and glaze only read as real with something to reflect: a soft room, on the props alone.
@@ -403,6 +438,7 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
       obj.position.y -= box.min.y;
       obj.position.z += 0.05 - (box.min.z + box.max.z) / 2;
       obj.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.material.envMap = room; m.material.envMapIntensity = 0.6; } });
+      if (prop.side === "end") placeAtEnd(obj);
       scene.add(obj);
       kick();
     });
@@ -412,6 +448,7 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     const end = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.1, 0.55), new THREE.MeshStandardMaterial({color: 0xb98a4a, roughness: 0.35, metalness: 0.7}));
     end.position.set(ex, 0.55, 0);
     end.castShadow = true;
+    if (ex > 0) placeAtEnd(end);
     scene.add(end);
   }
 
@@ -435,7 +472,7 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     scene.add(group);
     // Not every book is pushed back to the wall: a fixed small step in or out per book.
     const z = -0.02 + ((hash(String(m.book.item_id)) >>> 8) % 7) * 0.01;
-    return {...m, index, s, group, mesh, cloth, spine, front, z, spineBase: spine.color.clone(), lift: 0, out: 0, shift: 0};
+    return {...m, index, s, group, mesh, cloth, spine, front, z, spineBase: spine.color.clone(), lift: 0, out: 0, shift: 0, on: true, at: m.x, gone: 0};
   });
 
   // The shelf shows at once in plain cloth; each book is painted as its cover
@@ -480,6 +517,12 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
   let disposed = false;
 
   // ── State ─────────────────────────────────────────────────────────
+  let standing = items; // the books on the shelf now, left to right; each one's pos is its place here
+  let endX = length;
+  let endTarget = length;
+  let firstShow = true;
+  let glide = null; // running while draw() moves the shelf
+  const handAt = {x: 0, y: 1, on: false};
   let focus = items[Math.min(items.length - 1, Math.floor(items.length / 3))].x;
   let target = focus;
   let hover = -1;
@@ -499,27 +542,115 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     animate(0, 1, {duration: 2.4, ease: [0.22, 1, 0.36, 1], onUpdate: (v) => { intro = v; kick(); }});
   }
 
+  // Where the book stands in the row: the slider and "04 of 12".
+  function setPlace(it) {
+    scrub.value = String(it.pos);
+    scrubWrap.style.setProperty("--p", `${standing.length === 1 ? 100 : (it.pos / (standing.length - 1)) * 100}%`);
+    panel.querySelector(".arc-n").textContent = String(it.pos + 1).padStart(2, "0");
+  }
+
   function setPanel(i) {
     if (i === current) return;
     current = i;
-    scrub.value = String(i);
-    scrubWrap.style.setProperty("--p", `${books.length === 1 ? 100 : (i / (books.length - 1)) * 100}%`);
+    setPlace(items[i]);
     const {book} = items[i];
-    panel.querySelector(".arc-n").textContent = String(i + 1).padStart(2, "0");
     panel.querySelector(".arc-title").textContent = book.title.split(":")[0].trim();
     panel.querySelector(".arc-author").textContent = book.author ?? "";
     panel.querySelector(".arc-status").textContent = status(book);
     // The caption changes like a card being swapped: out of focus, then in.
-    if (!reducedMotion()) {
+    if (!reducedMotion() && !glide) {
       animate(panel.querySelectorAll(".arc-title, .arc-author, .arc-status"),
         {opacity: [0, 1], y: [10, 0], filter: ["blur(6px)", "blur(0px)"]},
         {duration: 0.45, ease: [0.22, 1, 0.36, 1]});
     }
   }
 
-  const nearest = (pos) => items.reduce((best, it) => (Math.abs(it.x - pos) < Math.abs(best.x - pos) ? it : best), items[0]).index;
-  const clampX = (v) => Math.min(items.at(-1).x, Math.max(items[0].x, v));
-  const goTo = (i) => { const k = Math.max(0, Math.min(items.length - 1, i)); target = items[k].x; out = -1; setPanel(k); kick(); };
+  const nearest = (x) => standing.reduce((best, it) => (Math.abs(it.x - x) < Math.abs(best.x - x) ? it : best), standing[0]).index;
+  const clampX = (v) => Math.min(standing.at(-1).x, Math.max(standing[0].x, v));
+  // To a place in the row, not an index in items: a search leaves gaps in those.
+  const goTo = (pos) => { const it = standing[Math.max(0, Math.min(standing.length - 1, pos))]; target = it.x; out = -1; setPanel(it.index); kick(); };
+  const open = (i) => openBook(standing.map((it) => it.book), items[i].pos, null);
+
+  function show(subset) {
+    stopGlide();
+    const keep = new Set(subset);
+    const next = items.filter((it) => keep.has(it.book));
+    const same = !firstShow && next.length === standing.length && next.every((it, i) => it === standing[i]);
+    if (same) return;
+    standing = next;
+    const slots = shelfSlots(standing.map((it) => it.w), GAP);
+    for (const it of items) it.on = false;
+    standing.forEach((it, pos) => {
+      it.on = true;
+      it.pos = pos;
+      it.x = slots.centres[pos];
+      if (it.gone > 0.98) it.at = it.x; // it comes back out of the wall at its new place
+    });
+    endTarget = slots.length;
+    out = hover = -1;
+    const any = standing.length > 0;
+    root.hidden = !!compartment && !any;
+    none.hidden = any;
+    scrubWrap.hidden = panel.hidden = hint.hidden = !any;
+    const small = stage.querySelector(".gl-plaque small");
+    if (small) small.textContent = String(standing.length);
+    if (any) {
+      scrub.max = String(standing.length - 1);
+      panel.querySelector(".arc-of").textContent = String(standing.length).padStart(2, "0");
+      ticks.replaceChildren(...standing.map((_, i) => {
+        const t = document.createElement("span");
+        t.style.left = `${standing.length === 1 ? 50 : (i / (standing.length - 1)) * 100}%`;
+        return t;
+      }));
+      const first = standing[Math.min(standing.length - 1, Math.floor(standing.length / 3))];
+      target = first.x;
+      setPanel(first.index);
+      setPlace(first);
+    } else {
+      target = 0;
+    }
+    if (firstShow) { // as the page opens, the books are simply there
+      firstShow = false;
+      focus = target;
+      endX = endTarget;
+      for (const it of items) { it.at = it.x; it.gone = it.on ? 0 : 1; }
+    }
+    kick();
+  }
+
+  // ── Draw a book: lean back, run along the shelf, slow down, pull it out ──
+  function stopGlide() {
+    if (!glide) return;
+    const {run, done, timer} = glide;
+    glide = null;
+    run?.stop();
+    clearTimeout(timer);
+    panel.setAttribute("aria-live", "polite");
+    done(false);
+  }
+  function draw(itemId) {
+    stopGlide();
+    const it = standing.find((s) => s.book.item_id === itemId);
+    if (!it || reducedMotion()) return Promise.resolve(true);
+    stage.scrollIntoView({block: "nearest", behavior: "smooth"});
+    sharpen(it);
+    out = -1;
+    return new Promise((done) => {
+      const from = focus;
+      const lean = Math.sign(it.x - focus || 1) * 0.35;
+      glide = {done};
+      panel.setAttribute("aria-live", "off"); // not every title on the way
+      glide.run = animate(0, 1, {
+        duration: 1.6, ease: "linear",
+        onUpdate: (t) => { if (glide) { target = focus = glideAt(t, from, it.x, lean); kick(); } },
+        onComplete: () => {
+          if (!glide) return;
+          takeOut(it.index);
+          glide.timer = setTimeout(() => { glide = null; panel.setAttribute("aria-live", "polite"); done(true); }, 650);
+        }
+      });
+    });
+  }
 
   // The shelf paints small covers; the book taken out gets the full-size one,
   // fetched only then so the page does not load 35 large images.
@@ -542,7 +673,7 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
   }
 
   function takeOut(i) {
-    if (out === i) { openBook(books, i, null); return; }
+    if (out === i) { open(i); return; }
     sharpen(items[i]);
     out = i;
     target = items[i].x;
@@ -568,21 +699,44 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     const dt = last ? Math.min((now - last) / 1000, 1 / 20) : 1 / 60;
     last = now;
     focus = follow(focus, target, dt, 0.22);
-    let moving = Math.abs(target - focus) > 0.0005;
+    endX = follow(endX, endTarget, dt, 0.25);
+    for (const {obj, offset} of atEnd) obj.position.x = endX + offset;
+    wash.position.x = endX / 2;
+    wash.scale.x = (endX + 6) / (length + 6);
+    // The lamps past the end of a shorter row dim, so no bare patch of wall is lit.
+    for (const {lx, glow, patches} of pools) {
+      const on = Math.min(1, Math.max(0.001, endX + 0.6 - lx));
+      glow.intensity = 1.1 * on;
+      for (const p of patches) p.scale.setScalar(on);
+    }
+    let moving = Math.abs(target - focus) > 0.0005 || Math.abs(endTarget - endX) > 0.0005;
+    if (hand) {
+      // Daylight needs less; a book taken out stands so close to it that its cover would burn white.
+      const glow = handAt.on && out < 0 ? HAND_LIGHT * (isLight() ? 0.35 : 1) : 0;
+      hand.intensity = follow(hand.intensity, glow, dt, 0.25);
+      hand.position.x = follow(hand.position.x, handAt.x, dt, 0.12);
+      hand.position.y = follow(hand.position.y, handAt.y, dt, 0.12);
+      hand.position.z = 1.25;
+      if (Math.abs(hand.intensity - glow) > 0.01 || Math.hypot(hand.position.x - handAt.x, hand.position.y - handAt.y) > 0.004) moving = true;
+    }
     for (const it of items) {
       const wantLift = it.index === hover && it.index !== out ? 1 : 0;
       // The intro ripple: each book in turn pops forward and settles.
       const wave = intro < 1 ? Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, intro * 2 - it.index / items.length)))) : 0;
       const wantOut = it.index === out ? 1 : 0;
+      const wantGone = it.on ? 0 : 1;
+      it.gone = follow(it.gone, wantGone, dt, it.on ? 0.22 : 0.14);
+      it.at = follow(it.at, it.x, dt, 0.25);
+      it.group.visible = it.gone < 0.99;
       const wantShift = out < 0 ? 0 : it.index < out ? -0.05 : it.index > out ? 0.05 : 0;
       it.lift = follow(it.lift, wantLift, dt, 0.09);
       it.out = follow(it.out, wantOut, dt, 0.28);
       it.shift = follow(it.shift, wantShift, dt, 0.2);
       // Pointing pulls a book forward a little and brightens its spine by a tenth.
-      it.group.position.set(it.x + it.shift, it.out * 0.22 + wave * 0.06, it.z + it.lift * 0.08 + wave * 0.12 + it.out * 0.9);
-      it.spine.color.copy(it.spineBase).multiplyScalar(1 + it.lift * 0.1);
+      it.group.position.set(it.at + it.shift, it.out * 0.22 + wave * 0.06, it.z + it.lift * 0.08 + wave * 0.12 + it.out * 0.9 - it.gone * 1.35);
+      it.spine.color.copy(it.spineBase).multiplyScalar((1 + it.lift * 0.1) * (1 - it.gone));
       it.group.rotation.y = -it.out * (Math.PI / 2 - 0.28);
-      if (Math.abs(it.lift - wantLift) > 0.0005 || Math.abs(it.out - wantOut) > 0.0005 || Math.abs(it.shift - wantShift) > 0.0005) moving = true;
+      if (Math.abs(it.lift - wantLift) > 0.0005 || Math.abs(it.out - wantOut) > 0.0005 || Math.abs(it.shift - wantShift) > 0.0005 || Math.abs(it.gone - wantGone) > 0.0005 || Math.abs(it.at - it.x) > 0.0005) moving = true;
     }
     const narrow = (stage.clientWidth || 1000) < 600;
     // Close enough that a spine's title reads at a glance; the walk-in starts further back.
@@ -592,7 +746,7 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     lamp.position.set(focus + 1.2, 4.6, 3.6);
     lamp.target.position.set(focus, 0.6, 0);
     renderer.render(scene, camera);
-    if (out < 0) setPanel(nearest(focus));
+    if (out < 0 && standing.length) setPanel(nearest(focus));
     if (intro < 1) moving = true;
     frame = visible && moving && !disposed ? requestAnimationFrame(tick) : 0;
   }
@@ -610,11 +764,13 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     const r = renderer.domElement.getBoundingClientRect();
     pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(pointer, camera);
-    const hit = ray.intersectObjects(items.map((it) => it.mesh))[0];
+    const hit = ray.intersectObjects(standing.map((it) => it.mesh))[0];
     return hit ? items.findIndex((it) => it.mesh === hit.object) : -1;
   };
+  const spines = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.6); // about where the spines stand
+  const aim = new THREE.Vector3();
   let drag = null;
-  stage.addEventListener("pointerdown", (e) => { drag = {x: e.clientX, start: target, moved: false}; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener("pointerdown", (e) => { stopGlide(); if (!standing.length) return; drag = {x: e.clientX, start: target, moved: false}; stage.setPointerCapture(e.pointerId); });
   stage.addEventListener("pointermove", (e) => {
     if (drag) {
       const dx = e.clientX - drag.x;
@@ -622,38 +778,48 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
       if (drag.moved) { target = clampX(drag.start - dx * 0.006); out = -1; kick(); return; }
     }
     const h = pick(e);
+    if (hand && e.pointerType === "mouse" && ray.ray.intersectPlane(spines, aim)) {
+      if (!handAt.on) hand.position.set(aim.x, aim.y, 1.25); // comes on where the mouse is, not from across the room
+      Object.assign(handAt, {x: aim.x, y: aim.y, on: true});
+      kick();
+    }
     if (h !== hover) { hover = h; stage.style.cursor = h >= 0 ? "pointer" : "grab"; kick(); }
   });
   stage.addEventListener("pointerup", (e) => {
     const wasDrag = drag?.moved;
     drag = null;
-    if (wasDrag) { goTo(nearest(target)); return; }
+    if (wasDrag) { goTo(items[nearest(target)].pos); return; }
     const i = pick(e);
     if (i >= 0) takeOut(i);
   });
-  stage.addEventListener("pointerleave", () => { if (hover >= 0) { hover = -1; kick(); } });
+  stage.addEventListener("pointerleave", () => { handAt.on = false; hover = -1; kick(); });
   stage.addEventListener("wheel", (e) => {
+    if (!standing.length) return;
     // Any wheel runs along the shelf; at either end the page scrolls on as usual.
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     const next = clampX(target + delta * 0.004);
     if (next === target) return;
+    stopGlide();
     e.preventDefault();
     target = next;
     out = -1;
     kick();
   }, {passive: false});
-  scrub.addEventListener("input", () => goTo(Number(scrub.value)));
+  scrub.addEventListener("input", () => { stopGlide(); goTo(Number(scrub.value)); });
   stage.addEventListener("keydown", (e) => {
+    if (!standing.length) return;
+    stopGlide();
     const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key];
-    if (step) { e.preventDefault(); goTo(nearest(target) + step); }
+    if (step) { e.preventDefault(); goTo(items[nearest(target)].pos + step); }
     if (e.key === "Enter") { e.preventDefault(); takeOut(current >= 0 ? current : nearest(target)); }
   });
-  panel.querySelector(".arc-open").addEventListener("click", () => openBook(books, current >= 0 ? current : nearest(target), null));
+  panel.querySelector(".arc-open").addEventListener("click", () => { stopGlide(); open(current >= 0 ? current : nearest(target)); });
 
   // Framework re-runs the cell on every search, so the old shelf must free its GPU context.
   function dispose() {
     if (disposed) return;
     disposed = true;
+    stopGlide();
     cancelAnimationFrame(frame);
     sizer.disconnect();
     seen.disconnect();
@@ -666,7 +832,10 @@ export function GLShelf(books, {label = "My books", empty = "Nothing on these sh
     for (const it of items) { it.mesh.geometry.dispose(); [it.spine, it.front, it.cloth].forEach((m) => { m.map?.dispose(); m.dispose(); }); }
   }
 
-  setPanel(nearest(focus));
+  show(books);
+  firstShow = true; // the page's own first show() (a ?genre= link) is not a change to animate either
+  root.show = show;
+  root.draw = draw;
   invalidation?.then(dispose);
   return root;
 }

@@ -17,6 +17,18 @@ export function Ticker(target, {decimals = 0, delay = 0} = {}) {
   return span;
 }
 
+// Plays a chart's entrance (the .draws rules in style.css) the first time it is scrolled
+// to, then drops the classes, so a redraw at a new width does not replay it.
+export function drawOnce(node) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return node;
+  node.classList.add("draws");
+  inView(node, () => {
+    node.classList.add("is-in");
+    setTimeout(() => node.classList.remove("draws", "is-in"), 2000);
+  }, {amount: 0.3});
+  return node;
+}
+
 // A row of headline figures, each a counted number over a small label.
 // figures: [{value, label, decimals?}]
 export function Figures(figures, {label = "Headline figures"} = {}) {
