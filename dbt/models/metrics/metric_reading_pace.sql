@@ -1,6 +1,6 @@
 -- How fast I read books: one row. Dated reads only, so undated books never
 -- stretch or squeeze it. The lifetime span includes long breaks, so the site
--- leads with the current spell and the last 12 months instead (see
+-- leads with the current spell and the last full calendar year instead (see
 -- metric_reading_spells); the lifetime figures stay for context.
 with dated as (
     select d.date
@@ -14,7 +14,8 @@ span as (
         count(*) as dated_reads,
         min(date) as first_finished,
         max(date) as last_finished,
-        count(*) filter (where date > current_date - interval 12 month) as last_12_months_books
+        year(current_date) - 1 as last_full_year,
+        count(*) filter (where year(date) = year(current_date) - 1) as last_full_year_books
     from dated
 ),
 spells as (
@@ -46,7 +47,8 @@ select
     s.last_finished,
     case when s.dated_reads > 1 then date_diff('day', s.first_finished, s.last_finished) / (s.dated_reads - 1) end as days_per_book,
     case when s.dated_reads > 1 then s.dated_reads * 365.25 / greatest(date_diff('day', s.first_finished, s.last_finished), 1) end as books_per_year,
-    s.last_12_months_books,
+    s.last_full_year,
+    s.last_full_year_books,
     sp.reading_spells,
     sp.active_days_per_book,
     c.current_spell_started,

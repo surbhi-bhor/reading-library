@@ -94,7 +94,7 @@ display(Figures([
   {value: f.pages, label: "pages"},
   {value: pace.authors_read ?? 0, label: "authors"},
   Number.isFinite(ratingNumber) ? {value: ratingNumber, label: "average stars", decimals: 1} : {value: f.rating, label: "average stars"},
-  {value: pace.last_12_months_books ?? 0, label: "books this past year"}
+  {value: pace.last_full_year_books ?? 0, label: `books in ${pace.last_full_year}`}
 ], {label: "Reading totals"}));
 ```
 
@@ -104,7 +104,7 @@ ${card("Reading pace",
   current ? `Reading now: a book every ${weeks(pace.current_days_per_book)}` : `Between spells: the last book was ${monthYear(pace.last_finished)}`,
   "Long breaks between books are left out, so this is my pace while reading.",
   html`<dl class="pace-trio">
-    <div><dd>${nf.format(pace.last_12_months_books)}</dd><dt>books in the last 12 months</dt></div>
+    <div><dd>${nf.format(pace.last_full_year_books)}</dd><dt>books in ${pace.last_full_year}</dt></div>
     <div><dd>${one.format(current?.books_per_year ?? 365.25 / pace.active_days_per_book)}</dd><dt>books a year ${current ? "right now" : "while reading"}</dt></div>
   </dl>`,
   spells.map((s) => ({...s, pace: s.books_per_year ? one.format(s.books_per_year) : "", status: s.is_current ? "Now" : ""})),

@@ -28,7 +28,7 @@ models:
   - name: metric_rating_spread
     description: Rated finished reads per rating step, 0 to 10.
   - name: metric_reading_pace
-    description: One row, books only. Dated finished book reads, first and last finish, lifetime days per book and books per year (breaks included), books finished in the last 12 months, number of reading spells, days per book inside spells, the current spell's start, books and days per book (null between spells), the break threshold in days, distinct authors read, and average page count of finished books.
+    description: One row, books only. Dated finished book reads, first and last finish, lifetime days per book and books per year (breaks included), the last full calendar year and the books finished in it, number of reading spells, days per book inside spells, the current spell's start, books and days per book (null between spells), the break threshold in days, distinct authors read, and average page count of finished books.
   - name: metric_reading_spells
     description: One row per reading spell, books only. A spell is a run of dated finished books with no gap over var('reading_break_days') days. Start and end, books, days per book and books per year (null for one-book spells), and whether it is still running (last book within the threshold of today). Books add up to dated reads.
   - name: metric_page_buckets
@@ -41,6 +41,42 @@ models:
     description: For each Hardcover mood tag, finished books carrying it and their share of finished books with any mood. Shares overlap.
 
 unit_tests:
+  - name: last_full_year_runs_from_1_january_to_31_december
+    description: >
+      Two books finished on the first day of last year and one on its last day count; 31 December
+      before it, 1 January after it, and an article in it do not.
+    model: metric_reading_pace
+    given:
+      - input: ref('fact_reading')
+        rows:
+          - {item_id: 'book:1', date_id: 1}
+          - {item_id: 'book:2', date_id: 2}
+          - {item_id: 'book:3', date_id: 3}
+          - {item_id: 'book:4', date_id: 4}
+          - {item_id: 'book:5', date_id: 2}
+          - {item_id: 'raindrop:9', date_id: 2}
+      - input: ref('dim_item')
+        rows:
+          - {item_id: 'book:1', item_type: book}
+          - {item_id: 'book:2', item_type: book}
+          - {item_id: 'book:3', item_type: book}
+          - {item_id: 'book:5', item_type: book}
+          - {item_id: 'book:4', item_type: book}
+          - {item_id: 'raindrop:9', item_type: article}
+      - input: ref('dim_date')
+        format: sql
+        rows: |
+          select 1 as date_id, make_date(year(current_date) - 2, 12, 31) as date
+          union all select 2, make_date(year(current_date) - 1, 1, 1)
+          union all select 3, make_date(year(current_date) - 1, 12, 31)
+          union all select 4, make_date(year(current_date), 1, 1)
+      - input: ref('metric_reading_spells')
+        rows: []
+      - input: ref('bridge_item_creator')
+        rows: []
+    expect:
+      rows:
+        - {last_full_year_books: 3}
   - name: reading_spells_split_on_a_gap_over_the_break_and_ignore_articles
     description: >
       With reading_break_days = 180: a 180-day gap stays in one spell, a 181-day gap

@@ -63,7 +63,8 @@ metric_reading_pace,days_per_book
 metric_reading_pace,books_per_year
 metric_reading_pace,authors_read
 metric_reading_pace,avg_page_count
-metric_reading_pace,last_12_months_books
+metric_reading_pace,last_full_year
+metric_reading_pace,last_full_year_books
 metric_reading_pace,reading_spells
 metric_reading_pace,active_days_per_book
 metric_reading_pace,current_spell_started
